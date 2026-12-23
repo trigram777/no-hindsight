@@ -22,6 +22,12 @@ for folder in ("/", "/sbx", "/usr", "/etc", "/opt"):
 links = [name for _, name in socket.if_nameindex() if name != "lo"]
 if links:
     found.append(f"the network is there: {', '.join(links)}")
+try:
+    with open(want["login"], "rb") as file:
+        if file.read(1):
+            found.append("the login can be read")
+except OSError:
+    pass
 secrets = set(want["secrets"])
 if secrets & set(os.environ):
     found.append("a credential is in the environment")

@@ -79,8 +79,9 @@ The agent works in its sandbox and leaves one file, `policy.py`, with a function
 `decide(past, today)`. The harness then scores that file in a second sandbox, session by session.
 
 [`examples/claude_agent.py`](examples/claude_agent.py) runs Claude Code on the toy task above. It
-needs `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, and spends real
-money up to its budget. `Script("agent.py")` runs a Python file instead, which is how to put a plain
+signs in as you are signed in to Claude Code on the machine, so a subscription is enough. If
+`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` is set, it uses that instead, and a key is billed by
+the token. The budget is counted at list price either way. `Script("agent.py")` runs a Python file instead, which is how to put a plain
 optimizer through the same test. Any other agent is an object with a `launch(sandbox)` method;
 [`agents.py`](src/nohindsight/agents.py) has both of these as models.
 
@@ -103,7 +104,8 @@ It looks for your home, the task and run folders, a writable mount, a network an
 tests open each of those holes in turn to check that the probe notices.
 
 Claude Code itself needs the network to reach its API, and holds the credential. The shell it runs
-commands in has neither, and it is given no web tools.
+commands in has neither, its file tools are told to refuse the login file, and it is given no web
+tools.
 
 On Ubuntu, AppArmor gets in the way: version 26.04 lets `bwrap` make a sandbox but not a second one
 inside it, which is how Claude Code's shell loses the network. The run is then refused with `No

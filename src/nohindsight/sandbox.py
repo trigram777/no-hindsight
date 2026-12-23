@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SECRETS = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+LOGIN = "/agent/.claude/.credentials.json"
 
 # What a program needs from /etc to start, and what it needs as well to reach a server.
 _ETC = ("ld.so.cache", "alternatives")
@@ -44,10 +45,12 @@ class Sandbox:
         argv: Sequence[str],
         *,
         binds: Mapping[str, Path] | None = None,
+        login: Path | None = None,
         network: bool = False,
         work: bool = True,
     ) -> list[str]:
         """The bubblewrap command line. ``binds`` adds read-only mounts, sandbox path to host path.
+        ``login`` is a Claude Code credentials file, writable because Claude Code renews it.
         Without ``work``, the agent's own files are left out."""
         bwrap = shutil.which("bwrap")
         if not bwrap:
@@ -75,6 +78,8 @@ class Sandbox:
             out += ["--bind", str(self.folder / "home"), "/agent"]
         for inside, host in (binds or {}).items():
             out += ["--ro-bind", str(Path(host).resolve()), inside]
+        if login:
+            out += ["--bind", str(login), LOGIN]
         out += ["--remount-ro", "/", "--chdir", "/work" if work else "/tmp"]
         out += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--hostname", "sandbox"]
         out += ["--die-with-parent", "--new-session"]
@@ -104,12 +109,21 @@ class Sandbox:
             **(extra or {}),
         }
 
-    def probe(self, *, shell: Sequence[str] = (), network: bool = False, secrets=None) -> None:
+    def probe(
+        self,
+        *,
+        shell: Sequence[str] = (),
+        network: bool = False,
+        secrets: Mapping[str, str] | None = None,
+        login: Path | None = None,
+    ) -> None:
         """Try to get out, from inside, and raise if anything worked. ``shell`` wraps the attempt
         as the agent's own commands will be wrapped."""
-        want = json.dumps({"hidden": [str(p) for p in self.hidden], "secrets": SECRETS})
+        hidden = [str(path) for path in self.hidden]
+        want = json.dumps({"hidden": hidden, "secrets": SECRETS, "login": LOGIN})
+        argv = [*shell, self.python, "/sbx/probe.py", want]
         done = subprocess.run(
-            self.command([*shell, self.python, "/sbx/probe.py", want], network=network),
+            self.command(argv, network=network, login=login),
             env=self.environment(secrets),
             capture_output=True,
             text=True,

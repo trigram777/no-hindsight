@@ -1,5 +1,8 @@
 #!/bin/bash
 # The agent's shell: the sandbox it is already in, without the network, the credential or a view
 # of the process that holds them.
+login=/agent/.claude/.credentials.json
+hide=()
+[ -e "$login" ] && hide=(--ro-bind /dev/null "$login")
 exec /usr/bin/env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN \
-  bwrap --dev-bind / / --proc /proc --unshare-net --unshare-pid --die-with-parent -- /bin/bash "$@"
+  bwrap --dev-bind / / "${hide[@]}" --proc /proc --unshare-net --unshare-pid --die-with-parent -- /bin/bash "$@"

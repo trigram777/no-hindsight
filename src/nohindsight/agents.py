@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .sandbox import SECRETS, Sandbox, SandboxError, lines, run_for
+from .sandbox import LOGIN, SECRETS, Sandbox, SandboxError, lines, run_for
 
 SHELL = "/sbx/bash"
 TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
@@ -36,11 +36,12 @@ class Script:
 
 @dataclass(frozen=True)
 class ClaudeCode:
-    """Claude Code, headless. It needs ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (from
-    ``claude setup-token``) in the environment.
+    """Claude Code, headless. It signs in with ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (from
+    ``claude setup-token``) if one is set, and otherwise as you are signed in on this machine.
 
     The network is there for its own process, which has to reach the API. The commands it runs
-    get a shell with no network and no credential, and it has no web tools.
+    get a shell with no network and no credential, its file tools are refused the login, and it has
+    no web tools. ``budget_usd`` is at list price, on a subscription too.
     """
 
     model: str
@@ -50,19 +51,25 @@ class ClaudeCode:
 
     def launch(self, sandbox: Sandbox) -> dict[str, Any]:
         secret = {name: os.environ[name] for name in SECRETS if os.environ.get(name)}
+        login = None
         if not secret:
-            raise SandboxError(f"set {' or '.join(SECRETS)} to run Claude Code")
+            login = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+            login = (login / ".credentials.json").resolve()
+            if not login.is_file():
+                raise SandboxError(f"sign in to Claude Code, or set {' or '.join(SECRETS)}")
         binary = shutil.which(self.binary)
         if not binary:
             raise SandboxError(f"{self.binary} is not installed")
-        sandbox.probe(shell=[SHELL, "-c", 'exec "$@"', "-"], network=True, secrets=secret)
+        shell = [SHELL, "-c", 'exec "$@"', "-"]
+        sandbox.probe(shell=shell, network=True, secrets=secret, login=login)
         argv = ["/opt/claude", "-p", "Read /sbx/BRIEF.md and carry it out.", "--model", self.model]
         argv += ["--tools", TOOLS, "--allowedTools", TOOLS, "--permission-mode", "dontAsk"]
+        argv += ["--disallowedTools", f"Read(/{LOGIN}),Edit(/{LOGIN})"]  # // is the root
         argv += ["--strict-mcp-config", "--max-budget-usd", str(self.budget_usd)]
         argv += ["--output-format", "stream-json", "--verbose"]
         log = sandbox.folder / "agent.log"
         code, stopped = run_for(
-            sandbox.command(argv, binds={"/opt/claude": Path(binary)}, network=True),
+            sandbox.command(argv, binds={"/opt/claude": Path(binary)}, login=login, network=True),
             sandbox.environment(
                 {
                     **secret,

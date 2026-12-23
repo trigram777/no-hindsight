@@ -126,8 +126,44 @@ def test_claude_code_has_the_key_and_its_shell_does_not(ready, tmp_path, monkeyp
     assert argv[argv.index("--tools") + 1] == "Bash,Read,Write,Edit,Glob,Grep"
 
 
-def test_claude_code_needs_a_credential(ready, monkeypatch):
-    for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
+@pytest.fixture
+def signed_in(tmp_path, monkeypatch):
+    """A made-up Claude Code login in a made-up home."""
+    for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"):
         monkeypatch.delenv(name, raising=False)
-    with pytest.raises(SandboxError, match="set ANTHROPIC_API_KEY or"):
+    monkeypatch.setenv("HOME", str(tmp_path / "me"))
+    login = tmp_path / "me" / ".claude" / ".credentials.json"
+    login.parent.mkdir(parents=True)
+    login.write_text("not-a-real-login")
+    return login
+
+
+def test_the_probe_sees_the_login_and_the_shell_hides_it(ready, signed_in):
+    box = ready().sandbox
+    with pytest.raises(SandboxError, match="login can be read"):
+        box.probe(login=signed_in)
+    box.probe(shell=SHELL, network=True, login=signed_in)
+
+
+def test_claude_code_uses_and_renews_the_login_its_shell_cannot_read(ready, signed_in, tmp_path):
+    stub = tmp_path / "claude"
+    stub.write_text("""#!/bin/bash
+login=~/.claude/.credentials.json
+cat $login > /work/own
+"$CLAUDE_CODE_SHELL" -c "cat $login; echo forged > $login; echo ran" > /work/shell 2>&1
+echo renewed > $login
+""")
+    stub.chmod(0o755)
+    run = ready()
+    assert ClaudeCode("some-model", 0.25, binary=stub).launch(run.sandbox)["exit"] == 0
+    work = run.sandbox.folder / "work"
+    assert (work / "own").read_text() == "not-a-real-login"
+    shell = (work / "shell").read_text()
+    assert "ran" in shell and "not-a-real-login" not in shell
+    assert signed_in.read_text() == "renewed\n"
+
+
+def test_claude_code_needs_a_way_to_sign_in(ready, signed_in):
+    signed_in.unlink()
+    with pytest.raises(SandboxError, match="sign in to Claude Code"):
         ClaudeCode("some-model", budget_usd=0.25).launch(ready().sandbox)

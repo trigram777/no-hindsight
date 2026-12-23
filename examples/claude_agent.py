@@ -1,8 +1,9 @@
-"""Put Claude Code to the toy task. This one costs money, up to the budget.
+"""Put Claude Code to the toy task. This one uses a real model, up to the budget.
 
-    ANTHROPIC_API_KEY=... python examples/claude_agent.py --model claude-haiku-5-5 --budget 0.50
+    python examples/claude_agent.py --model claude-haiku-5-5 --budget 0.50
 
-A subscription works too: set CLAUDE_CODE_OAUTH_TOKEN to what `claude setup-token` prints.
+It signs in as you are signed in to Claude Code, and draws on your subscription if that is what you
+have. Set ANTHROPIC_API_KEY to pay by the token instead.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from nohindsight import ClaudeCode, Task, run_agent
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default="claude-haiku-5-5")
-    parser.add_argument("--budget", type=float, default=0.50, help="dollars, at most")
+    parser.add_argument("--budget", type=float, default=0.50, help="dollars at list price, at most")
     parser.add_argument("--minutes", type=float, default=10)
     parser.add_argument("--out", type=Path, default=Path("claude-run"), help="a new folder")
     args = parser.parse_args()
