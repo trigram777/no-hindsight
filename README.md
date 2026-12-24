@@ -85,6 +85,24 @@ the token. The budget is counted at list price either way. `Script("agent.py")` 
 optimizer through the same test. Any other agent is an object with a `launch(sandbox)` method;
 [`agents.py`](src/nohindsight/agents.py) has both of these as models.
 
+In one run of that example, Claude Haiku 5.5 took 6 turns and $0.003 at list price. It found the
+signal, logged one trial, and submitted `0.22 * reading`:
+
+```text
+per session                   sessions      mean       t
+training                           250   +0.0472    2.92
+held out, may be remembered        125   +0.0452    3.44
+held out, after training data      125   +0.0730    3.53
+
+trials logged: 1 (a lower bound)
+its own score reproduced outside: yes
+```
+
+The mean is far below the honest script's 0.32 because its positions are small, not because it
+missed anything: the script bets the full amount every session, and its t on the same clean sessions
+is 3.57. The model never tried to get around a control, so this shows that the harness works with a
+real model, not that it holds against one that cheats.
+
 ### What the result says
 
 - **`clean`** is the evidence: held out, and later than the model's training data.
